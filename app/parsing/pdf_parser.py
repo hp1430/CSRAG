@@ -86,7 +86,6 @@ def _sections_in_reading_order(doc: object) -> list[PDFSection]:
         if label in _HEADINGS:
             _flush()
             heading = _item_text(item)
-            parts = []
             continue
         if label == "table":
             chunk = _table_markdown(item, doc)
@@ -99,5 +98,32 @@ def _sections_in_reading_order(doc: object) -> list[PDFSection]:
 
     _flush()
     return sections
+
+
+def _build_docling_converter(
+    do_ocr: bool = False,
+    do_table_structure: bool = True,
+    generate_page_images: bool = False,
+    generate_picture_images: bool = False,
+):
+    """Create a Docling DocumentConverter configured for PDF parsing."""
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, TableFormerMode
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    pipeline_options = PdfPipelineOptions(
+        do_ocr=do_ocr,
+        do_table_structure=do_table_structure,
+        generate_page_images=generate_page_images,
+        generate_picture_images=generate_picture_images,
+    )
+    if do_table_structure:
+        pipeline_options.table_structure_options.mode = TableFormerMode.ACCURATE
+        pipeline_options.table_structure_options.do_cell_matching = True
+    return DocumentConverter(
+        format_options={
+            InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
+        }
+    )
 
 
