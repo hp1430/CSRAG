@@ -1,8 +1,96 @@
-from app.schemas.pdf import PDFSection
+from pathlib import Path
+
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+
+from app.schemas.pdf import ParsedPDF, PDFSection
 
 _HEADINGS = {"title", "section_header"}
 _SKIPPED = {"page_header", "page_footer"}
 _ACCEPTED_STATUS = {"success", "partial_success"}
+
+
+class PdfParser:
+    """Validate a PDF, then convert it with Docling"""
+    def __init__(
+        self,
+        *,
+        max_pages: int,
+        max_file_size_mb: int,
+        do_ocr: bool,
+        converter: object
+    ) -> None:
+        if max_pages < 1 or max_file_size_mb < 1:
+            raise ValueError("max_pages and max_file_size_mb must be atleast 1")
+        self.max_pages = max_pages
+        self.max_bytes = max_file_size_mb * 1024 * 1024
+        self.do_ocr = do_ocr
+        self.converter = converter
+
+    def validate(self, pdf_path: str | Path) -> Path:
+        """Validate a PDF file before parsing it with Docling."""
+        path = Path(pdf_path)
+        if not path.exists():
+            raise FileNotFoundError(f"PDF file not found: {path}")
+        if not path.is_file():
+            raise ValueError(f"PDF path is not a file: {path}")
+        if path.suffix.lower() != ".pdf":
+            raise ValueError(f"Expected a .pdf file, got: {path.suffix or path.name}")
+
+        size_bytes = path.stat().st_size
+        if size_bytes == 0:
+            raise ValueError(f"PDF file is empty: {path}")
+        if size_bytes > self.max_bytes:
+            raise ValueError(
+                f"PDF file size ({size_bytes} bytes) exceeds limit ({self.max_bytes} bytes): {path}"
+            )
+
+        try:
+            reader = PdfReader(path)
+            if reader.is_encrypted:
+                raise ValueError(f"PDF file is encrypted and cannot be parsed: {path}")
+            num_pages = len(reader.pages)
+        except PdfReadError as exc:
+            raise ValueError(f"Invalid or corrupted PDF file: {path}") from exc
+
+        if num_pages < 1:
+            raise ValueError(f"PDF file contains no pages: {path}")
+        if num_pages > self.max_pages:
+            raise ValueError(
+                f"PDF page count ({num_pages}) exceeds limit ({self.max_pages}): {path}"
+            )
+
+        return path
+
+    def _get_converter(self):
+        """Return the cached Docling converter, creating it on first use."""
+        if self.converter is None:
+            self.converter = _build_docling_converter(do_ocr=self.do_ocr)
+        return self.converter
+
+    def parse(self, pdf_path: str | Path) -> ParsedPDF:
+        """Validate a PDF file and parse it into a ParsedPDF using Docling."""
+        path = self.validate(pdf_path)
+        result = self._get_converter().convert(str(path))
+
+        status = getattr(result, "status", None)
+        if status is not None:
+            status_value = str(getattr(status, "value", status)).strip().lower()
+            if status_value not in _ACCEPTED_STATUS:
+                raise RuntimeError(
+                    f"Docling conversion failed with status '{status_value}': {path}"
+                )
+
+        doc = result.document
+        sections = _sections_in_reading_order(doc)
+
+        export_fn = getattr(doc, "export_to_markdown", None)
+        if callable(export_fn):
+            raw_text = str(export_fn() or "").strip()
+        else:
+            raw_text = "\n\n".join(section.content for section in sections)
+
+        return ParsedPDF(sections=sections, raw_text=raw_text, source=str(path))
 
 
 def _page_number(item: object) -> int | None:
