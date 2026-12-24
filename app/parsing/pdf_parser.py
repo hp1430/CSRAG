@@ -86,6 +86,7 @@ def _sections_in_reading_order(doc: object) -> list[PDFSection]:
         if label in _HEADINGS:
             _flush()
             heading = _item_text(item)
+            parts = []
             continue
         if label == "table":
             chunk = _table_markdown(item, doc)
