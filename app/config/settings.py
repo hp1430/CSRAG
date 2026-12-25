@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     csrag_pdf_max_pages: int = Field(default=500, alias="CSRAG_PDF_MAX_PAGES")
     csrag_pdf_max_file_size_mb: int = Field(default=50, alias="CSRAG_PDF_MAX_FILE_SIZE_MB")
     csrag_pdf_do_ocr: bool = Field(default=False, alias="CSRAG_PDF_DO_OCR")
+    csrag_chunk_size_words: int = Field(default=600, alias="CSRAG_CHUNK_SIZE_WORDS")
+    csrag_chunk_overlap_words: int = Field(default=100, alias="CSRAG_CHUNK_OVERLAP_WORDS")
     temporal_host: str = Field(default="localhost:7233", alias="TEMPORAL_HOST")
     temporal_namespace: str = Field(default="default", alias="TEMPORAL_NAMESPACE")
     temporal_task_queue: str = Field(default="pdf-parsing", alias="TEMPORAL_TASK_QUEUE")
@@ -51,3 +53,17 @@ class Settings(BaseSettings):
         if value > 0:
             return value
         raise ValueError("csrag_pdf_max_file_size_mb must be greater than 0")
+
+    @field_validator("csrag_chunk_size_words")
+    @classmethod
+    def chunk_size_words_is_positive(cls, value: int) -> int:
+        if value > 0:
+            return value
+        raise ValueError("csrag_chunk_size_words must be greater than 0")
+
+    @field_validator("csrag_chunk_overlap_words")
+    @classmethod
+    def chunk_overlap_words_is_non_negative(cls, value: int) -> int:
+        if value >= 0:
+            return value
+        raise ValueError("csrag_chunk_overlap_words must be greater than or equal to 0")
