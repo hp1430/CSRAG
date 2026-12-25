@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     database_url: str
     qdrant_url: str = "http://localhost:6333"
+    csrag_qdrant_collection: str = Field(default="documents", alias="CSRAG_QDRANT_COLLECTION")
+    csrag_search_k: int = Field(default=10, alias="CSRAG_SEARCH_K")
+    openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    csrag_embedding_model: str = Field(
+        default="text-embedding-3-small",
+        alias="CSRAG_EMBEDDING_MODEL",
+    )
     csrag_pdf_max_pages: int = Field(default=500, alias="CSRAG_PDF_MAX_PAGES")
     csrag_pdf_max_file_size_mb: int = Field(default=50, alias="CSRAG_PDF_MAX_FILE_SIZE_MB")
     csrag_pdf_do_ocr: bool = Field(default=False, alias="CSRAG_PDF_DO_OCR")
@@ -67,3 +74,10 @@ class Settings(BaseSettings):
         if value >= 0:
             return value
         raise ValueError("csrag_chunk_overlap_words must be greater than or equal to 0")
+
+    @field_validator("csrag_search_k")
+    @classmethod
+    def search_k_is_positive(cls, value: int) -> int:
+        if value > 0:
+            return value
+        raise ValueError("csrag_search_k must be greater than 0")

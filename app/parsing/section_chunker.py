@@ -13,7 +13,7 @@ from app.schemas.pdf import PDFSection
 
 _WHOLE_SECTION_WORD_COUNT_THRESHOLD = 800
 
-_rules = RecursiveRules(
+_RULES = RecursiveRules(
     levels=[
         RecursiveLevel(delimiters=["\n\n", "\r\n", "\n"]),
         RecursiveLevel(delimiters=[". ", "! ", "? "]),
@@ -40,7 +40,7 @@ class SectionChunker:
         self.text_chunker = RecursiveChunker(
             tokenizer="word",
             chunk_size=chunk_size,
-            rules=_rules,
+            rules=_RULES,
         )
         self.table_chunker = TableChunker(tokenizer="word", chunk_size=chunk_size)
         self.overlap_refinery = OverlapRefinery(tokenizer="word", context_size=overlap)
