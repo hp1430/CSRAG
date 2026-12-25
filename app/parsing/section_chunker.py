@@ -1,10 +1,26 @@
-from chonkie import MarkdownChef, OverlapRefinery, RecursiveChunker, TableChunker
+from chonkie import (
+    MarkdownChef,
+    OverlapRefinery,
+    RecursiveChunker,
+    RecursiveLevel,
+    RecursiveRules,
+    TableChunker,
+)
 from langchain_core.documents import Document
 
 from app.config.settings import Settings
 from app.schemas.pdf import PDFSection
 
 _WHOLE_SECTION_WORD_COUNT_THRESHOLD = 800
+
+_rules = RecursiveRules(
+    levels=[
+        RecursiveLevel(delimiters=["\n\n", "\r\n", "\n"]),
+        RecursiveLevel(delimiters=[". ", "! ", "? "]),
+        RecursiveLevel(whitespace=True),
+        RecursiveLevel(),
+    ]
+)
 
 
 class SectionChunker:
@@ -21,7 +37,11 @@ class SectionChunker:
         self.chunk_size = chunk_size
         self.overlap = overlap
         self.chef = MarkdownChef(tokenizer="word")
-        self.text_chunker = RecursiveChunker(tokenizer="word", chunk_size=chunk_size)
+        self.text_chunker = RecursiveChunker(
+            tokenizer="word",
+            chunk_size=chunk_size,
+            rules=_rules,
+        )
         self.table_chunker = TableChunker(tokenizer="word", chunk_size=chunk_size)
         self.overlap_refinery = OverlapRefinery(tokenizer="word", context_size=overlap)
 
@@ -37,7 +57,7 @@ class SectionChunker:
     def _split_table(self, table: str) -> list[str]:
         """Collapse markdown table padding and split it into stripped chunks."""
         compact = _collapse_padding(table)
-        chunks = self.table_chunker.chunk_table(compact)
+        chunks = self.table_chunker.chunk(compact)
         return [chunk.text.strip() for chunk in chunks if chunk.text.strip()]
 
     def _split_text(self, text: str) -> list[str]:
