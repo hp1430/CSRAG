@@ -3,6 +3,7 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from app.config.settings import Settings
 from app.schemas.pdf import ParsedPDF, PDFSection
 
 _HEADINGS = {"title", "section_header"}
@@ -26,6 +27,22 @@ class PdfParser:
         self.max_bytes = max_file_size_mb * 1024 * 1024
         self.do_ocr = do_ocr
         self.converter = converter
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings | None = None,
+        *,
+        converter: object = None,
+    ) -> "PdfParser":
+        """Build a PdfParser using PDF configuration from Settings."""
+        cfg = settings or Settings()
+        return cls(
+            max_pages=cfg.csrag_pdf_max_pages,
+            max_file_size_mb=cfg.csrag_pdf_max_file_size_mb,
+            do_ocr=cfg.csrag_pdf_do_ocr,
+            converter=converter,
+        )
 
     def validate(self, pdf_path: str | Path) -> Path:
         """Validate a PDF file before parsing it with Docling."""
