@@ -1,7 +1,11 @@
+from uuid import UUID
+
+from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, VectorParams
 
 from app.config.settings import Settings
 
@@ -44,3 +48,34 @@ class VectorRepositoryClient:
             embeddings=embeddings,
             search_k=cfg.csrag_search_k,
         )
+
+    def _ensure_collection(self) -> None:
+        """Create the Qdrant collection if it does not already exist."""
+        if self.client.collection_exists(self.collection_name):
+            return
+        vector_size = len(self.embeddings.embed_query("dimension probe"))
+        self.client.create_collection(
+            collection_name=self.collection_name,
+            vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
+        )
+
+    def upsert(self, document_id: UUID, documents: list[Document]) -> list[str]:
+        """Attach document_id metadata to each chunk and upsert them into Qdrant."""
+        if not documents:
+            return []
+
+        self._ensure_collection()
+        prepared: list[Document] = []
+        for doc in documents:
+            metadata = dict(doc.metadata)
+            metadata["document_id"] = str(document_id)
+            prepared.append(Document(page_content=doc.page_content, metadata=metadata))
+
+        return self.store.add_documents(prepared)
+
+    def search(self, query: str, k: int | None = None) -> list[Document]:
+        """Run a similarity search against the Qdrant vector store."""
+        limit = self.search_k if k is None else k
+        if limit < 1:
+            raise ValueError("k must be at least 1")
+        return self.store.similarity_search(query, k=limit)
