@@ -2,6 +2,9 @@ from chonkie import MarkdownChef, OverlapRefinery, RecursiveChunker, TableChunke
 from langchain_core.documents import Document
 
 from app.config.settings import Settings
+from app.schemas.pdf import PDFSection
+
+_WHOLE_SECTION_WORD_COUNT_THRESHOLD = 800
 
 
 class SectionChunker:
@@ -59,6 +62,50 @@ class SectionChunker:
             if piece:
                 parts.append(piece)
         return parts
+
+    def _split(self, content: str) -> list[str]:
+        """Parse markdown content and split text and tables in reading order."""
+        parsed = self.chef.parse(content)
+        entries: list[tuple[int, str, str]] = [
+            (chunk.start_index, "text", chunk.text) for chunk in parsed.chunks
+        ]
+        entries.extend(
+            (table.start_index, "table", table.content) for table in parsed.tables
+        )
+        entries.sort(key=lambda entry: entry[0])
+
+        parts: list[str] = []
+        for _, kind, raw in entries:
+            if kind == "table":
+                parts.extend(self._split_table(raw))
+            else:
+                parts.extend(self._split_text(raw))
+        return parts
+
+    def _doc_creator(self, content: str, title: str, source: str) -> list[Document]:
+        """Build LangChain Documents for a section, keeping short sections whole."""
+        section_content = f"Section: {title}\n\n{content}"
+        if _word_count(section_content) <= _WHOLE_SECTION_WORD_COUNT_THRESHOLD:
+            return [_document(section_content, title, source)]
+
+        parts = self._split(section_content)
+        return [
+            _document(_with_title(part, title), f"{title} (part {index})", source)
+            for index, part in enumerate(parts, start=1)
+        ]
+
+    def chunk_sections(
+        self,
+        sections: list[PDFSection],
+        source: str,
+    ) -> list[Document]:
+        """Chunk a list of PDFSection instances into LangChain Documents."""
+        chunks: list[Document] = []
+        for section in sections:
+            content = section.content.strip()
+            if content:
+                chunks.extend(self._doc_creator(content, section.title, source))
+        return chunks
 
 def _document(text: str, title: str, source: str) -> Document:
     return Document(
