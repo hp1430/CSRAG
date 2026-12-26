@@ -34,6 +34,7 @@ class VectorRepositoryClient:
         self.collection_name = collection_name
         self.search_k = search_k
         self.embeddings = embeddings
+        self._ensure_collection()
         self.store = QdrantVectorStore(
             client=self.client,
             collection_name=self.collection_name,

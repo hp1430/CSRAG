@@ -27,4 +27,4 @@ def create_app(settings: Settings | None = None, *, migrate: bool = True) -> Fas
     return application
 
 
-app = create_app()
+app = create_app(migrate=False)
