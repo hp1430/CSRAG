@@ -3,7 +3,12 @@ import asyncio
 from temporalio.worker import Worker
 
 from app.config.settings import Settings
-from app.temporal.activities import parse_pdf, validate_pdf
+from app.temporal.activities import (
+    chunk_pdf_sections,
+    parse_pdf,
+    upsert_chunks,
+    validate_pdf,
+)
 from app.temporal.client import create_temporal_client
 from app.temporal.workflows import PdfParsingWorkflow
 
@@ -16,7 +21,7 @@ async def run_worker(settings: Settings | None = None) -> None:
         client,
         task_queue=cfg.temporal_task_queue,
         workflows=[PdfParsingWorkflow],
-        activities=[validate_pdf, parse_pdf],
+        activities=[validate_pdf, parse_pdf, chunk_pdf_sections, upsert_chunks],
     )
     await worker.run()
 
