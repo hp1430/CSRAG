@@ -1,27 +1,32 @@
-from datetime import datetime
-from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, Field
 
 
-class DocumentStatus(StrEnum):
-    UPLOADED = "uploaded"
-    PROCESSING = "processing"
-    READY = "ready"
-    FAILED = "failed"
+class AddDocumentRequest(BaseModel):
+    pdf_path: str = Field(..., description="Path to the PDF file to ingest.")
+    document_id: UUID | None = Field(
+        default=None,
+        description="Optional UUID for the document; generated automatically if omitted.",
+    )
 
 
-class Document(BaseModel):
-    model_config = ConfigDict(frozen=True)
+class AddDocumentResponse(BaseModel):
+    document_id: UUID
+    point_ids: list[str]
+    chunk_count: int
 
-    id: UUID
-    filename: str
-    storage_path: str
-    content_sha256: str
-    byte_size: int
-    status: DocumentStatus
-    chunk_count: int | None
-    error_message: str | None
-    created_at: datetime
-    updated_at: datetime
+
+class SearchChunkResponse(BaseModel):
+    page_content: str
+    metadata: dict
+
+
+class SearchResponse(BaseModel):
+    query: str
+    results: list[SearchChunkResponse]
+
+
+class DeleteDocumentResponse(BaseModel):
+    document_id: UUID
+    deleted: bool
