@@ -36,12 +36,13 @@ async def add_pdf(
     *,
     document_id: UUID | None = None,
     settings: Settings | None = None,
-) -> tuple[UUID, list[str]]:
-    """Run PdfParsingWorkflow via Temporal to validate, parse, chunk, and upsert a PDF."""
+) -> tuple[UUID, str]:
+    """Start PdfParsingWorkflow via Temporal and return (document_id, workflow_id) immediately."""
     cfg = settings or Settings()
     doc_id = document_id or uuid4()
+    workflow_id = f"pdf-ingest-{doc_id}"
     client = await create_temporal_client(cfg)
-    result = await client.execute_workflow(
+    handle = await client.start_workflow(
         PdfParsingWorkflow.run,
         args=[
             str(pdf_path),
@@ -52,10 +53,10 @@ async def add_pdf(
             cfg.csrag_chunk_size_words,
             cfg.csrag_chunk_overlap_words,
         ],
-        id=f"pdf-ingest-{doc_id}",
+        id=workflow_id,
         task_queue=cfg.temporal_task_queue,
     )
-    return doc_id, result["point_ids"]
+    return doc_id, handle.id
 
 
 def search_pdfs(

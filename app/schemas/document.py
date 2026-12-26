@@ -13,8 +13,8 @@ class AddDocumentRequest(BaseModel):
 
 class AddDocumentResponse(BaseModel):
     document_id: UUID
-    point_ids: list[str]
-    chunk_count: int
+    workflow_id: str
+    status: str
 
 
 class SearchChunkResponse(BaseModel):

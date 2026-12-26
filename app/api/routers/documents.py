@@ -14,10 +14,10 @@ from app.services.process_pdfs import add_pdf, delete_pdf, search_pdfs
 router = APIRouter(prefix="/documents", tags=["documents"])
 
 
-@router.post("", response_model=AddDocumentResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AddDocumentResponse, status_code=status.HTTP_202_ACCEPTED)
 async def insert_document(payload: AddDocumentRequest) -> AddDocumentResponse:
     try:
-        doc_id, point_ids = await add_pdf(payload.pdf_path, document_id=payload.document_id)
+        doc_id, workflow_id = await add_pdf(payload.pdf_path, document_id=payload.document_id)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
@@ -25,8 +25,8 @@ async def insert_document(payload: AddDocumentRequest) -> AddDocumentResponse:
 
     return AddDocumentResponse(
         document_id=doc_id,
-        point_ids=point_ids,
-        chunk_count=len(point_ids),
+        workflow_id=workflow_id,
+        status="started",
     )
 
 
