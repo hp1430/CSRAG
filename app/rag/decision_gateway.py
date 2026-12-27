@@ -1,5 +1,5 @@
-from inspect import getargs
-from app.schemas.decision import SupportLabel, ChunkGrade, Verdict, SupportDecision, UtilityDecision
+from operator import index
+from app.schemas.decision import SupportLabel, ChunkGrade, Verdict, SupportDecision, UtilityDecision, RetrievalDecision, SentenceDecision, GradeResult
 
 from typing import Sequence, Any
 
@@ -56,6 +56,106 @@ class DecisionGateway:
         self._grade_incorrect_threshold = grade_incorrect_threshold
         self._sentence_keep_threshold = sentence_keep_threshold
         self._utility_threshold = utility_threshold
+    
+    def decide_retrieval(self, query: str) -> RetrievalDecision:
+        """CSRAG retrieval gate: decide whether the quey need external documents."""
+
+        answers= self._ask(
+            query,
+            [{
+                "type": "predicate",
+                "name": "needs_retrieval",
+                "instructions": "Does this quey need external documents to answer?"
+            }]
+        )
+
+        probability = _predicate_probability(answers.get("needs_retrieval"))
+        if probability is None:
+            return RetrievalDecision(
+                needs_retrieval=True,
+                probability=None,
+                refused=True
+            )
+        return RetrievalDecision(
+            needs_retrieval=probability>=_RETRIEVAL_THRESHOLD,
+            probability=probability,
+            refused=False
+        )
+    
+    def keep_sentences(
+        self,
+        query: str,
+        answer: str,
+        sentences: Sequence[str]
+    ) -> list[SentenceDecision]:
+        if not sentences:
+            return []
+        
+        questions = [
+            {
+                "type": "predicate",
+                "name": f"sentence_{index}",
+                "instructions": (
+                    "Does this sentence contain facts that helps answer the query?\n\n"
+                    f"Sentence: {sentence}"
+                )
+            } for index, sentence in enumerate(sentences)
+        ]
+
+        answers = self._ask(_query_answer_input(query, answer), questions)
+
+        decisions: list[SentenceDecision] = []
+
+        for index in range(len(sentences)):
+            probability = _predicate_probability(answers.get(f"sentence_{index}"))
+            if probability is None:
+                decisions.append(SentenceDecision(index=index, keep=False, probability=None, refused=True))
+            else:
+                decisions.append(SentenceDecision(index=index, keep=probability>=self._sentence_keep_threshold, probability=probability, refused=False))
+        
+        return decisions
+    
+    def grade_chunks(
+        self,
+        query: str,
+        passages: Sequence[str]
+    ) -> GradeResult:
+        if not passages:
+            return GradeResult(
+                grades=[],
+                max_probability=None,
+                verdict="incorrect"
+            )
+        
+        questions = [
+            {
+                "type": "predicate",
+                "name": f"chunk_{index}",
+                "instructions": (
+                    "Does this passage contain facts that answer the query?\n\n"
+                    f"Passage:\n{passage}"
+                )
+            } for index, passage in enumerate(passages)
+        ]
+
+        answers = self._ask(query, questions)
+
+        grades = [
+            _chunk_grade(index, answers.get(f"chunk_{index}"))
+            for index in range(len(passages))
+        ]
+
+        scores = [
+            grade.probability if grade.probability is not None else _REFUSED_CHUNK_PROBABILITY for grade in grades
+        ]
+
+        max_probability = max(scores)
+
+        return GradeResult(
+            grades=grades,
+            max_probability=max_probability,
+            verdict=_verdict(max_probability, correct_threshold=self._grade_correct_threshold, incorrect_threshold=self._grade_incorrect_threshold)
+        )
 
     def check_support(
         self,
