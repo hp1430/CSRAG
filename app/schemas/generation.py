@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class GeneratedAnswer(BaseModel):
@@ -7,3 +7,11 @@ class GeneratedAnswer(BaseModel):
 
     answer: str
     abstained: bool
+
+class QueryRewrite(BaseModel):
+    
+    model_config = ConfigDict(extra="ignore")
+
+    unsupported_claims: list[str] = Field(default_factory=list)
+    rewritten_query: str
+    subqueries: list[str]

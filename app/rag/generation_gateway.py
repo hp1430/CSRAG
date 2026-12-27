@@ -1,6 +1,6 @@
 from typing import Any
 
-from app.schemas.generation import GeneratedAnswer
+from app.schemas.generation import GeneratedAnswer, QueryRewrite
 
 
 _GROUNDED_PROMPT = """Answer the query using only the provided context.
@@ -13,6 +13,29 @@ Query:
 Context:
 {context}
 """
+
+_DIRECT_PROMPT = """Answer the query directly.
+If you cannot answer it, set abstained to true and keep the answer short.
+
+Query:
+{query}
+"""
+
+
+_REWRITE_PROMPT = """The previous answer was not fully supported.
+List the unsupported claims, rewrite the query so retrieval can find the missing facts, and add focused subqueries when useful.
+If nothing needs rewriting, return the original query.
+
+Query:
+{query}
+
+Answer:
+{answer}
+
+Context:
+{context}
+"""
+
 
 class StructuredLLM:
     def invoke(self, input: str) -> Any: ...
@@ -35,6 +58,27 @@ class GenerationGateway:
             _GROUNDED_PROMPT.format(query=query, context=context)
         )
 
+    def generate_direct(self, query: str) -> GeneratedAnswer:
+        return self._answer(
+            self._answer_llm,
+            _DIRECT_PROMPT.format(query=query)
+        )
+
+    def rewrite(self, query: str, answer: str, context: str) -> QueryRewrite:
+        try:
+            result = self._rewrite_llm.invoke(
+                _REWRITE_PROMPT.format(query=query, answer=answer, context=context),
+            )
+
+            parsed = _as_rewrite(result)
+        except Exception:
+            parsed=None
+        
+        if parsed is None or not parsed.rewritten_query.strip():
+            return QueryRewrite(unsupported_claims=[], rewritten_query=query, subqueries=[])
+        
+        return parsed
+
     def _answer(self, llm: StructuredLLM, prompt: str) -> GeneratedAnswer:
         """CSRAG generate helper : parse a structured answer or abstain on failure"""
 
@@ -55,4 +99,11 @@ def _as_answer(result: Any) -> GeneratedAnswer | None:
         return result
     if isinstance(result, dict):
         return GeneratedAnswer.model_validate(result)
+    return None
+
+def _as_rewrite(result: Any) -> QueryRewrite | None:
+    if isinstance(result, QueryRewrite):
+        return result
+    if isinstance(result, dict):
+        return QueryRewrite.model_validate(result)
     return None
