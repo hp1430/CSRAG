@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     csrag_qdrant_collection: str = Field(default="documents", alias="CSRAG_QDRANT_COLLECTION")
     csrag_search_k: int = Field(default=10, alias="CSRAG_SEARCH_K")
     openai_api_key: str = Field(default="", alias="OPENAI_API_KEY")
+    tavily_api_key: str = Field(default="", alias="TAVILY_API_KEY")
     csrag_embedding_model: str = Field(
         default="text-embedding-3-small",
         alias="CSRAG_EMBEDDING_MODEL",

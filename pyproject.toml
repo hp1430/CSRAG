@@ -19,6 +19,7 @@ dependencies = [
     "langchain-openai>=1.8.11",
     "qdrant-client>=1.15.1",
     "openai>=3.76.1",
+    "langchain-tavily>=0.2.18",
 ]
 
 [dependency-groups]
