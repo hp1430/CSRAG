@@ -1,3 +1,4 @@
+from app.schemas.retrieval import RetrievedChunk
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.decision import SupportLabel, Verdict
@@ -16,3 +17,9 @@ class GraphState(BaseModel):
     seen_queries: list[str] = Field(default_factory=list)
     loop_count: int = 0
     max_loops: int = 3
+    distilled_context: str = "" 
+    documents: list[RetrievedChunk] = Field(default_factory=list)
+    answer: str = ""
+    abstained: bool = False
+    subqueries: list[str] = Field(default_factory=list)
+    unsupported_claims: list[str] = Field(default_factory=list)
