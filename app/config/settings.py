@@ -25,6 +25,14 @@ class Settings(BaseSettings):
         alias="CSRAG_EMBEDDING_MODEL",
     )
     csrag_decision_model: str = Field(default="gpt-6-luna", alias="CSRAG_DECISION_MODEL")
+    csrag_generation_model: str = Field(
+        default="gpt-6.3-astra",
+        alias="CSRAG_GENERATION_MODEL",
+    )
+    csrag_rewrite_model: str = Field(
+        default="gpt-6.3-astra",
+        alias="CSRAG_REWRITE_MODEL",
+    )
     csrag_grade_correct_threshold: float = Field(
         default=0.7,
         alias="CSRAG_GRADE_CORRECT_THRESHOLD",

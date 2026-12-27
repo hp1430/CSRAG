@@ -1,5 +1,6 @@
 from typing import Any
 
+from app.config.settings import Settings
 from app.schemas.generation import GeneratedAnswer, QueryRewrite
 
 
@@ -51,6 +52,32 @@ class GenerationGateway:
     ) -> None:
         self._answer_llm = answer_llm
         self._rewrite_llm = rewrite_llm
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings | None = None,
+        *,
+        answer_llm: StructuredLLM | None = None,
+        rewrite_llm: StructuredLLM | None = None,
+    ) -> "GenerationGateway":
+        """Build a GenerationGateway using generation and rewrite models from Settings."""
+        cfg = settings or Settings()
+        if answer_llm is None or rewrite_llm is None:
+            from langchain_openai import ChatOpenAI
+
+            if answer_llm is None:
+                answer_llm = ChatOpenAI(
+                    model=cfg.csrag_generation_model,
+                    api_key=cfg.openai_api_key,
+                ).with_structured_output(GeneratedAnswer)
+            if rewrite_llm is None:
+                rewrite_llm = ChatOpenAI(
+                    model=cfg.csrag_rewrite_model,
+                    api_key=cfg.openai_api_key,
+                ).with_structured_output(GeneratedAnswer)
+
+        return cls(answer_llm=answer_llm, rewrite_llm=rewrite_llm)
 
     def generate_grounded(self, query: str, context: str) -> GeneratedAnswer:
         return self._answer(
