@@ -57,97 +57,97 @@ class DecisionGateway:
         self._sentence_keep_threshold = sentence_keep_threshold
         self._utility_threshold = utility_threshold
 
-        def check_support(
-            self,
-            query: str,
-            answer: str,
-            context: str
-        ) -> SupportDecision:
-            """SRAG support check: decide whether the answer is supported by the context or not."""
-            answers = self._ask(
-                _support_input(query, answer, context),
-                [
-                    {
-                        "type": "choice",
-                        "name": "support",
-                        "instructions": "How well is the answer supported by the context?",
-                        "choices": _SUPPORT_CHOICES,
-                    }
-                ]
-            )
+    def check_support(
+        self,
+        query: str,
+        answer: str,
+        context: str
+    ) -> SupportDecision:
+        """SRAG support check: decide whether the answer is supported by the context or not."""
+        answers = self._ask(
+            _support_input(query, answer, context),
+            [
+                {
+                    "type": "choice",
+                    "name": "support",
+                    "instructions": "How well is the answer supported by the context?",
+                    "choices": _SUPPORT_CHOICES,
+                }
+            ]
+        )
 
-            label = _choice_label(answers.get("support"))
-            if label is None:
-                return SupportDecision(label="partial", confidence=None, refused=True)
-            
-            confidence = getattr(answers.get("support"), "confidence", None)
+        label = _choice_label(answers.get("support"))
+        if label is None:
+            return SupportDecision(label="partial", confidence=None, refused=True)
+        
+        confidence = getattr(answers.get("support"), "confidence", None)
 
-            return SupportDecision(
-                label=label,
-                confidence=float(confidence) if confidence is not None else None,
-                refused=False
+        return SupportDecision(
+            label=label,
+            confidence=float(confidence) if confidence is not None else None,
+            refused=False
+        )
+    
+    def check_utility(
+        self,
+        query: str,
+        answer: str
+    ) -> UtilityDecision:
+        """SRAG utility check: decide whether the answer fully addressed the quey or not."""
+
+        answers = self._ask(
+            _query_answer_input(query, answer),
+            [
+                {
+                    "type": "predicate",
+                    "name": "utility",
+                    "instructions": "Does this answer fully address the query?"
+                }
+            ]
+        )
+
+        probability = _predicate_probability(answers.get("utility"))
+        if probability is None:
+            return UtilityDecision(
+                sufficient=False,
+                probability=None,
+                refused=True
             )
         
-        def check_utility(
-            self,
-            query: str,
-            answer: str
-        ) -> UtilityDecision:
-            """SRAG utility check: decide whether the answer fully addressed the quey or not."""
+        return UtilityDecision(
+            sufficient=probability>=self._utility_threshold,
+            probability=probability,
+            refused=False
+        )
 
-            answers = self._ask(
-                _query_answer_input(query, answer),
-                [
-                    {
-                        "type": "predicate",
-                        "name": "utility",
-                        "instructions": "Does this answer fully address the query?"
-                    }
-                ]
-            )
+    def _ask(
+        self,
+        evidence: str,   # input for the Decision API
+        questions: Sequence[dict[str, Any]],
+    ) -> dict[str, Any]:
 
-            probability = _predicate_probability(answers.get("utility"))
-            if probability is None:
-                return UtilityDecision(
-                    sufficient=False,
-                    probability=None,
-                    refused=True
+        answers_response: dict[str, Any] = {}
+        question_list = list(questions)
+
+        for start in range(0, len(question_list), _MAX_QUESTIONS):
+            batch = question_list[start: start+_MAX_QUESTIONS]
+            try:
+                response = self._client.decisions.create(
+                    input=evidence,
+                    model=self._model,
+                    questions=batch
                 )
-            
-            return UtilityDecision(
-                sufficient=probability>=self._utility_threshold,
-                probability=probability,
-                refused=False
-            )
+            except Exception:
+                continue
 
-        def _ask(
-            self,
-            evidence: str,   # input for the Decision API
-            questions: Sequence[dict[str, Any]],
-        ) -> dict[str, Any]:
-
-            answers_response: dict[str, Any] = {}
-            question_list = list(questions)
-
-            for start in range(0, len(question_list), _MAX_QUESTIONS):
-                batch = question_list[start: start+_MAX_QUESTIONS]
-                try:
-                    response = self._client.decisions.create(
-                        input=evidence,
-                        model=self._model,
-                        questions=batch
-                    )
-                except Exception:
+            answers = getattr(response, "answers", None) or []
+            for answer in answers:
+                name = getattr(answer, "name", None)
+                if name is None:
                     continue
-
-                answers = getattr(response, "answers", None) or []
-                for answer in answers:
-                    name = getattr(answer, "name", None)
-                    if name is None:
-                        continue
-                    answers_response[str(name)] = answer
-                    
-            return answers_response     
+                answers_response[str(name)] = answer
+                
+        return answers_response     
 
 
 def _predicate_probability(answer: object) -> float | None:
