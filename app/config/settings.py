@@ -24,6 +24,20 @@ class Settings(BaseSettings):
         default="text-embedding-3-small",
         alias="CSRAG_EMBEDDING_MODEL",
     )
+    csrag_decision_model: str = Field(default="gpt-6-luna", alias="CSRAG_DECISION_MODEL")
+    csrag_grade_correct_threshold: float = Field(
+        default=0.7,
+        alias="CSRAG_GRADE_CORRECT_THRESHOLD",
+    )
+    csrag_grade_incorrect_threshold: float = Field(
+        default=0.3,
+        alias="CSRAG_GRADE_INCORRECT_THRESHOLD",
+    )
+    csrag_sentence_keep_threshold: float = Field(
+        default=0.5,
+        alias="CSRAG_SENTENCE_KEEP_THRESHOLD",
+    )
+    csrag_utility_threshold: float = Field(default=0.5, alias="CSRAG_UTILITY_THRESHOLD")
     csrag_pdf_max_pages: int = Field(default=500, alias="CSRAG_PDF_MAX_PAGES")
     csrag_pdf_max_file_size_mb: int = Field(default=50, alias="CSRAG_PDF_MAX_FILE_SIZE_MB")
     csrag_pdf_do_ocr: bool = Field(default=False, alias="CSRAG_PDF_DO_OCR")
@@ -81,3 +95,15 @@ class Settings(BaseSettings):
         if value > 0:
             return value
         raise ValueError("csrag_search_k must be greater than 0")
+
+    @field_validator(
+        "csrag_grade_correct_threshold",
+        "csrag_grade_incorrect_threshold",
+        "csrag_sentence_keep_threshold",
+        "csrag_utility_threshold",
+    )
+    @classmethod
+    def threshold_is_probability(cls, value: float) -> float:
+        if 0.0 <= value <= 1.0:
+            return value
+        raise ValueError("threshold must be between 0.0 and 1.0")

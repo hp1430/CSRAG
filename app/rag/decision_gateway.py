@@ -1,4 +1,5 @@
 from operator import index
+from app.config.settings import Settings
 from app.schemas.decision import SupportLabel, ChunkGrade, Verdict, SupportDecision, UtilityDecision, RetrievalDecision, SentenceDecision, GradeResult
 
 from typing import Sequence, Any
@@ -56,6 +57,30 @@ class DecisionGateway:
         self._grade_incorrect_threshold = grade_incorrect_threshold
         self._sentence_keep_threshold = sentence_keep_threshold
         self._utility_threshold = utility_threshold
+
+    @classmethod
+    def from_settings(
+        cls,
+        settings: Settings | None = None,
+        *,
+        client: OpenAIClient | None = None,
+    ) -> "DecisionGateway":
+        """Build a DecisionGateway using Decision API configuration from Settings."""
+        cfg = settings or Settings()
+        if client is None:
+            from openai import OpenAI
+
+            resolved_client: OpenAIClient = OpenAI(api_key=cfg.openai_api_key)  # type: ignore[assignment]
+        else:
+            resolved_client = client
+        return cls(
+            client=resolved_client,
+            model=cfg.csrag_decision_model,
+            grade_correct_threshold=cfg.csrag_grade_correct_threshold,
+            grade_incorrect_threshold=cfg.csrag_grade_incorrect_threshold,
+            sentence_keep_threshold=cfg.csrag_sentence_keep_threshold,
+            utility_threshold=cfg.csrag_utility_threshold,
+        )
     
     def decide_retrieval(self, query: str) -> RetrievalDecision:
         """CSRAG retrieval gate: decide whether the quey need external documents."""
