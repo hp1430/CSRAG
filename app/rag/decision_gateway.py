@@ -1,5 +1,7 @@
-from app.schemas.decision import SupportLabel, ChunkGrade, Verdict
+from inspect import getargs
+from app.schemas.decision import SupportLabel, ChunkGrade, Verdict, SupportDecision, UtilityDecision
 
+from typing import Sequence, Any
 
 _MAX_QUESTIONS = 400    #Batch size of the OpenAI Decision API calls.
 _RETRIEVAL_THRESHOLD = 0.5    #SRAG retreival gate: probability needed to retreive
@@ -21,8 +23,131 @@ _SUPPORT_CHOICES = [ # SRAG
     }
 ]
 
+class DecisionClient:
+    def create(
+        self,
+        *,
+        input: str,
+        model: str,
+        questions: Sequence[dict[str, Any]]
+    ) -> Any: ...
+
+class OpenAIClient:
+    decisions: DecisionClient
+
 class DecisionGateway:
     """CRAG and SRAG gates backed by OpenAI Decision API."""
+
+    def __init__(
+        self,
+        *,
+        client: OpenAIClient,
+        model: str,
+        grade_correct_threshold: float,
+        grade_incorrect_threshold: float,
+        sentence_keep_threshold: float,
+        utility_threshold: float
+    ) -> None:
+        if grade_incorrect_threshold >= grade_correct_threshold:
+            raise ValueError("grade_incorrect_threshold must be less than grade_correct_threshold")
+        self._client = client
+        self._model = model
+        self._grade_correct_threshold = grade_correct_threshold
+        self._grade_incorrect_threshold = grade_incorrect_threshold
+        self._sentence_keep_threshold = sentence_keep_threshold
+        self._utility_threshold = utility_threshold
+
+        def check_support(
+            self,
+            query: str,
+            answer: str,
+            context: str
+        ) -> SupportDecision:
+            """SRAG support check: decide whether the answer is supported by the context or not."""
+            answers = self._ask(
+                _support_input(query, answer, context),
+                [
+                    {
+                        "type": "choice",
+                        "name": "support",
+                        "instructions": "How well is the answer supported by the context?",
+                        "choices": _SUPPORT_CHOICES,
+                    }
+                ]
+            )
+
+            label = _choice_label(answers.get("support"))
+            if label is None:
+                return SupportDecision(label="partial", confidence=None, refused=True)
+            
+            confidence = getattr(answers.get("support"), "confidence", None)
+
+            return SupportDecision(
+                label=label,
+                confidence=float(confidence) if confidence is not None else None,
+                refused=False
+            )
+        
+        def check_utility(
+            self,
+            query: str,
+            answer: str
+        ) -> UtilityDecision:
+            """SRAG utility check: decide whether the answer fully addressed the quey or not."""
+
+            answers = self._ask(
+                _query_answer_input(query, answer),
+                [
+                    {
+                        "type": "predicate",
+                        "name": "utility",
+                        "instructions": "Does this answer fully address the query?"
+                    }
+                ]
+            )
+
+            probability = _predicate_probability(answers.get("utility"))
+            if probability is None:
+                return UtilityDecision(
+                    sufficient=False,
+                    probability=None,
+                    refused=True
+                )
+            
+            return UtilityDecision(
+                sufficient=probability>=self._utility_threshold,
+                probability=probability,
+                refused=False
+            )
+
+        def _ask(
+            self,
+            evidence: str,   # input for the Decision API
+            questions: Sequence[dict[str, Any]],
+        ) -> dict[str, Any]:
+
+            answers_response: dict[str, Any] = {}
+            question_list = list(questions)
+
+            for start in range(0, len(question_list), _MAX_QUESTIONS):
+                batch = question_list[start: start+_MAX_QUESTIONS]
+                try:
+                    response = self._client.decisions.create(
+                        input=evidence,
+                        model=self._model,
+                        questions=batch
+                    )
+                except Exception:
+                    continue
+
+                answers = getattr(response, "answers", None) or []
+                for answer in answers:
+                    name = getattr(answer, "name", None)
+                    if name is None:
+                        continue
+                    answers_response[str(name)] = answer
+                    
+            return answers_response     
 
 
 def _predicate_probability(answer: object) -> float | None:
@@ -38,7 +163,7 @@ def _predicate_probability(answer: object) -> float | None:
 def _chunk_grade(index: int, answer: object) -> ChunkGrade:     #CRAG
     probability = _predicate_probability(answer)
     if probability is None:
-        return ChunkGrade(index=index, probability=probability, refused=False)
+        return ChunkGrade(index=index, probability=None, refused=True)
     return ChunkGrade(index=index, probability=probability, refused=False)
 
 def _choice_label(answer: object) -> SupportLabel | None:
@@ -60,7 +185,7 @@ def _verdict(
     elif max_probability >= correct_threshold:
         return "correct"
     elif max_probability < incorrect_threshold:
-        return "incorect"
+        return "incorrect"
     else:
         return "ambiguous"
 
