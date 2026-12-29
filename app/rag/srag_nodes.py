@@ -70,7 +70,7 @@ class SragNodes:
                 "rewritten_query": result.rewritten_query,
                 "seen_queries": seen_queries,
                 "loop_count": state.loop_count + 1,
-                "sub_queries": result.sub_queries,
+                "sub_queries": result.subqueries,
                 "unsupported_claims": result.unsupported_claims,
             }
         )

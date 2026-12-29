@@ -60,7 +60,7 @@ class GenerationGateway:
         *,
         answer_llm: StructuredLLM | None = None,
         rewrite_llm: StructuredLLM | None = None,
-    ) -> GenerationGateway:
+    ) -> "GenerationGateway":
         """Build a GenerationGateway using generation and rewrite models from Settings."""
         cfg = settings or Settings()
         if answer_llm is None or rewrite_llm is None:
