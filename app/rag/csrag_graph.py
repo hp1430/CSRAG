@@ -20,7 +20,7 @@ def expand_with_web_node(crag_nodes: CragNodes) -> NodeFn:
     """Call CRAG web expand, then count a retry when utility was insufficient."""
 
     def _expand_with_web(state: GraphState) -> GraphState:
-        expanded = crag_nodes.expand_with_web(state)
+        expanded = crag_nodes._expand_web_search(state)
         if expanded.utility_sufficient is False:
             return expanded.model_copy(update={"loop_count": expanded.loop_count + 1})
         return expanded
