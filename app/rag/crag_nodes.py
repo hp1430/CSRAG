@@ -119,7 +119,7 @@ def _split_sentences(documents: list[RetrievedChunk]) -> list[str]:
 
 def _find_active_query(state: GraphState) -> str:
     """Return the stripped rewritten_query if present, otherwise the stripped query."""
-    rewritten = (state.get("rewritten_query") or "").strip()
+    rewritten = (state.rewritten_query or "").strip()
     if rewritten:
         return rewritten
-    return (state.get("query") or "").strip()
+    return (state.query or "").strip()

@@ -78,15 +78,15 @@ class SragNodes:
 
 def _find_active_query(state: GraphState) -> str:
     """Return the stripped rewritten_query if present, otherwise the stripped query."""
-    rewritten = (state.get("rewritten_query") or "").strip()
+    rewritten = (state.rewritten_query or "").strip()
     if rewritten:
         return rewritten
-    return (state.get("query") or "").strip()
+    return (state.query or "").strip()
 
 
 def _context_prompt_state(state: GraphState) -> str:
     """Return distilled_context if present, otherwise join non-empty document contents."""
-    distilled = (state.get("distilled_context") or "").strip()
+    distilled = (state.distilled_context or "").strip()
     if distilled:
         return distilled
     return "\n\n".join(
